@@ -15,7 +15,8 @@ Root cause: every grid cell (`VideoBlock`) independently calls the stateless
 function shuffles the current file's directory siblings and returns the file
 immediately after the current one — effectively a local random pick. There is
 **no shared history and no coordination between cells**, so two cells can land
-on the same file, and a file can reappear immediately.
+on the same file, and a file can reappear after just one step (rather than only
+after the folder has been fully cycled).
 
 ## Goals
 
@@ -62,13 +63,15 @@ next(current_file: Path, busy: set[Path]) -> Path:
 
     played_here = played.setdefault(current_file.parent, set())
     played_here.add(current_file)                    # current counts as played
+    # NB: current_file is always in `busy` (the cell's own uri is in .videos),
+    # so `busy` already excludes it — no separate `!= current_file` needed.
 
     pool = [f for f in siblings if f not in played_here and f not in busy]
     if not pool:                                     # folder exhausted -> new cycle
         played_here.clear()
-        pool = [f for f in siblings if f not in busy and f != current_file]
-    if not pool:                                     # more cells than files in folder
-        pool = [f for f in siblings if f != current_file]
+        pool = [f for f in siblings if f not in busy]
+    if not pool:                                     # every file is on screen
+        pool = [f for f in siblings if f != current_file]  # cells >= files: collision unavoidable
     if not pool:
         return current_file
 
@@ -83,11 +86,19 @@ reset() -> None:
 Notes:
 
 - `busy` is the set of `Path` URIs currently shown in any cell, gathered by the
-  calling block.
-- Picks are added to `played_here` synchronously. Because Qt is single-threaded,
-  when several cells pick in the same instant (e.g. re-roll all), each pick is
-  already recorded before the next cell picks, so results stay distinct even
-  before `switch_video` repaints the previous cell.
+  calling block from the shared `video_blocks` collection.
+- **Distinctness guarantee and mechanism:** `VideoBlock.switch_video` sets
+  `video_params.uri` **synchronously**, and the `all_reshuffle_video` signal is
+  a direct connection whose slots run one block at a time in block order. So
+  during a batch re-roll, by the time cell *N* picks, the URIs chosen by cells
+  *1..N-1* are already reflected in `busy`. Combined with the `- busy` exclusion
+  in the first two branches, this guarantees **no cell picks a file currently on
+  screen** — i.e. no two cells collide — *unless every file in the folder is
+  already on screen* (cells ≥ files in that folder), in which case the third
+  branch is the last resort; note that even at cells == files the greedy
+  per-cell approach is not guaranteed collision-free. This is a
+  greedy per-cell guarantee, not a global derangement optimizer; that is
+  sufficient for the target use case (folder larger than the cell count).
 - `_file_siblings` currently lives in `next_file.py`. It will be reused by
   `ShuffleHistory` (import it, or move it to a shared location — implementer's
   choice, keep it DRY).
@@ -122,12 +133,17 @@ Notes:
   distinct picks via the shared history).
 - New action **"Reshuffle Videos [ALL]"** in
   [`gridplayer/params/actions.py`](../../../gridplayer/params/actions.py) with
-  `"func": ("all", "reshuffle_video")` and `"key": "Ctrl+Shift+R"`, routed
-  through the existing `cmd_all` dispatch (`cmd_all("reshuffle_video")` emits
-  `all_reshuffle_video`).
+  `"func": ("all", "reshuffle_video")`, `"key": "Ctrl+Shift+R"`, and
+  `"show_if": "is_any_videos_local_file"` (consistent with the other `[ALL]`
+  actions, which all carry a guard). Routed through the existing `cmd_all`
+  dispatch (`cmd_all("reshuffle_video")` emits `all_reshuffle_video`).
 - Add the action to the menu in
-  [`gridplayer/params/menu.py`](../../../gridplayer/params/menu.py) near the
-  existing "Shuffle Grid" entry.
+  [`gridplayer/params/menu.py`](../../../gridplayer/params/menu.py) in the
+  `[ALL] → Playback → Loop` group, next to the existing
+  "Repeat Directory (Shuffle) [ALL]" entry — that is where per-cell *video
+  content* is controlled. (Note: the existing "Shuffle Grid" reorders cell
+  *positions*, a different operation, so the new action is intentionally *not*
+  placed beside it.)
 
 ## Testing
 
