@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+* No-repeat shuffle: Repeat Directory (Shuffle) now tracks videos played this session (per directory) and avoids files already playing in other cells, so the directory is cycled through before anything repeats
+* Reshuffle Videos [ALL] action (`Ctrl+Shift+R`) that switches every local-file cell to Repeat Directory (Shuffle) and swaps it to a fresh video at once
+* Delete button (trash icon) in the top-right corner of local-file videos: after confirmation, moves the file to the system Trash and loads the next file in the directory (closes the cell if none is left)
+* Next file button next to the delete button: jumps to a random file in the directory using the no-repeat shuffle (skips files already played this session and files playing in other cells, until the directory is exhausted)
+* Review button (flag icon) between the next file and delete buttons: after confirmation, renames the file to `review_<original name>` and keeps playing it (refuses if the target name already exists or the file is already marked)
+* OK button (star icon) next to the review button: after confirmation, renames the file to `ok_<original name>` and keeps playing it (refuses if the target name already exists or the file already starts with `ok_`)
+
 ## [0.5.4] - 2025-11-24
 
 ### Added

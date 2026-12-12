@@ -60,7 +60,9 @@ class QCustomMessageBox(QMessageBox):
         buttons=QMessageBox.Yes | QMessageBox.No,
         defaultButton=QMessageBox.NoButton,
     ):
-        return cls(QMessageBox.Question, title, text, buttons, parent).exec_()
+        box = cls(QMessageBox.Question, title, text, buttons, parent)
+        box.setDefaultButton(defaultButton)
+        return box.exec_()
 
     @classmethod
     def cancellable_question(

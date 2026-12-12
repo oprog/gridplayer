@@ -8,9 +8,13 @@ from gridplayer.utils.qt import QABC
 from gridplayer.widgets.video_overlay_elements import OverlayWidget
 from gridplayer.widgets.video_overlay_icons import (
     draw_cross,
+    draw_flag,
+    draw_next,
     draw_pause,
     draw_play,
     draw_spin_circle,
+    draw_star,
+    draw_trash,
     draw_volume_off,
     draw_volume_on,
 )
@@ -151,6 +155,34 @@ class OverlayButtonDynamic(OverlayButton, ABC):
 class OverlayExitButton(OverlayButton):
     def icon(self, rect, painter, color_fg, color_bg):
         return draw_cross(rect, painter, color_fg, color_bg)
+
+    def icon_off(self, rect, painter, color_fg, color_bg): ...
+
+
+class OverlayNextButton(OverlayButton):
+    def icon(self, rect, painter, color_fg, color_bg):
+        return draw_next(rect, painter, color_fg, color_bg)
+
+    def icon_off(self, rect, painter, color_fg, color_bg): ...
+
+
+class OverlayOkButton(OverlayButton):
+    def icon(self, rect, painter, color_fg, color_bg):
+        return draw_star(rect, painter, color_fg, color_bg)
+
+    def icon_off(self, rect, painter, color_fg, color_bg): ...
+
+
+class OverlayReviewButton(OverlayButton):
+    def icon(self, rect, painter, color_fg, color_bg):
+        return draw_flag(rect, painter, color_fg, color_bg)
+
+    def icon_off(self, rect, painter, color_fg, color_bg): ...
+
+
+class OverlayDeleteButton(OverlayButton):
+    def icon(self, rect, painter, color_fg, color_bg):
+        return draw_trash(rect, painter, color_fg, color_bg)
 
     def icon_off(self, rect, painter, color_fg, color_bg): ...
 

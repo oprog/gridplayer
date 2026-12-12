@@ -1,14 +1,10 @@
-import random
 from pathlib import Path
 
 from gridplayer.params.extensions import SUPPORTED_MEDIA_EXT
 
 
-def next_video_file(file: Path, is_shuffle=False) -> Path | None:
-    siblings = _file_siblings(file)
-
-    if is_shuffle:
-        random.shuffle(siblings)
+def next_video_file(file: Path) -> Path | None:
+    siblings = file_siblings(file)
 
     try:
         next_id = siblings.index(file) + 1
@@ -22,7 +18,7 @@ def next_video_file(file: Path, is_shuffle=False) -> Path | None:
 
 
 def previous_video_file(file: Path) -> Path | None:
-    siblings = _file_siblings(file)
+    siblings = file_siblings(file)
 
     try:
         next_id = siblings.index(file) - 1
@@ -35,7 +31,16 @@ def previous_video_file(file: Path) -> Path | None:
     return siblings[next_id]
 
 
-def _file_siblings(file: Path):
+def file_after_delete(file: Path) -> Path | None:
+    next_file = next_video_file(file)
+
+    if next_file == file:
+        return None
+
+    return next_file
+
+
+def file_siblings(file: Path):
     return sorted(
         f
         for f in file.parent.iterdir()

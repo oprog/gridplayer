@@ -940,6 +940,13 @@ ACTIONS = MappingProxyType(
             "func": ("all", "set_repeat_mode", VideoRepeat.DIR_SHUFFLE),
             "show_if": "is_any_videos_local_file",
         },
+        "Reshuffle Videos [ALL]": {
+            "title": translate("Actions", "Reshuffle Videos"),
+            "key": "Ctrl+Shift+R",
+            "icon": "loop-dir-shuffle",
+            "func": ("all", "reshuffle_video"),
+            "show_if": "is_any_videos_local_file",
+        },
         "Faster [ALL]": {
             "title": translate("Actions", "Faster"),
             "key": "Shift+C",

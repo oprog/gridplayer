@@ -5,11 +5,12 @@ from functools import partial
 from pathlib import Path
 
 from pydantic_extra_types.color import Color
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QFile, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QCursor
-from PyQt5.QtWidgets import QStackedLayout, QWidget
+from PyQt5.QtWidgets import QMessageBox, QStackedLayout, QWidget
 
 from gridplayer.dialogs.input_dialog import QCustomSpinboxInput, QCustomSpinboxTimeInput
+from gridplayer.dialogs.messagebox import QCustomMessageBox
 from gridplayer.dialogs.rename_dialog import QVideoRenameDialog
 from gridplayer.exceptions import PlayerException
 from gridplayer.models.stream import Streams
@@ -32,8 +33,20 @@ from gridplayer.params.static import (
 )
 from gridplayer.settings import Settings
 from gridplayer.utils.libvlc_options_parser import get_vlc_options
-from gridplayer.utils.next_file import next_video_file, previous_video_file
+from gridplayer.utils.next_file import (
+    file_after_delete,
+    next_video_file,
+    previous_video_file,
+)
 from gridplayer.utils.qt import qt_connect, translate
+from gridplayer.utils.review_file import (
+    is_marked_for_review,
+    is_marked_ok,
+    mark_for_review,
+    mark_ok,
+    ok_path,
+    review_path,
+)
 from gridplayer.utils.url_resolve.static import ResolvedVideo
 from gridplayer.utils.url_resolve.url_resolve import VideoURLResolver
 from gridplayer.vlc_player.static import DISABLED_TRACK, NO_TRACK, MediaInput
@@ -150,6 +163,7 @@ class VideoBlock(QWidget):
     is_in_progress_change = pyqtSignal()
     is_active_change = pyqtSignal(bool)
     is_audio_present_change = pyqtSignal(bool)
+    is_local_file_change = pyqtSignal(bool)
 
     def __init__(self, video_driver, context, **kwargs):
         super().__init__(**kwargs)
@@ -269,6 +283,10 @@ class VideoBlock(QWidget):
             (overlay.set_vid_pos, partial(self.manual_seek, "seek_percent")),
             (overlay.set_volume, self.set_volume),
             (overlay.exit_clicked, self.close),
+            (overlay.next_clicked, self.shuffle_video),
+            (overlay.review_clicked, self.mark_file_for_review),
+            (overlay.ok_clicked, self.mark_file_ok),
+            (overlay.delete_clicked, self.delete_file),
             (overlay.play_pause_clicked, self.play_pause),
             (overlay.mute_unmute_clicked, self.mute_unmute),
             (self.time_change, overlay.set_position),
@@ -283,6 +301,7 @@ class VideoBlock(QWidget):
             (self.info_change, overlay.set_info_label),
             (self.is_active_change, overlay.set_is_active),
             (self.is_audio_present_change, overlay.set_volume_button_visible),
+            (self.is_local_file_change, overlay.set_file_buttons_visible),
         )
 
         return overlay
@@ -804,6 +823,7 @@ class VideoBlock(QWidget):
         self.video_params.audio_track_id = self.video_driver.cur_audio_track_id
 
         self.is_audio_present_change.emit(bool(self.audio_tracks))
+        self.is_local_file_change.emit(self.is_local_file)
 
         self.video_status.hide()
         self.show_overlay()
@@ -1117,7 +1137,29 @@ class VideoBlock(QWidget):
     @only_initialized
     @only_local_file
     def shuffle_video(self):
-        self.switch_video(next_video_file(self.video_params.uri, is_shuffle=True))
+        busy = {
+            v.uri for v in self._ctx.video_blocks.videos if isinstance(v.uri, Path)
+        }
+        pick = self._ctx.shuffle_history.next(self.video_params.uri, busy)
+        self._log.warning(
+            f"RESHUFFLE-DEBUG {self.id}: busy={len(busy)}"
+            f" cur={self.video_params.uri} pick={pick}"
+        )
+        self.switch_video(pick)
+
+    def reshuffle_video(self):
+        # RESHUFFLE-DEBUG: temporarily un-decorated to log why a cell is skipped
+        uri = getattr(self.video_params, "uri", None) if self.video_params else None
+        self._log.warning(
+            f"RESHUFFLE-DEBUG {self.id}: initialized={self.is_video_initialized}"
+            f" uri_type={type(uri).__name__} uri={uri!r}"
+        )
+        if not self.is_video_initialized:
+            return
+        if not isinstance(uri, Path):
+            return
+        self.video_params.repeat_mode = VideoRepeat.DIR_SHUFFLE
+        self.shuffle_video()
 
     @only_initialized
     @only_local_file
@@ -1139,6 +1181,103 @@ class VideoBlock(QWidget):
         self._default_title = None
 
         self.set_video(self.video_params)
+
+    @only_initialized
+    @only_local_file
+    def delete_file(self):
+        file = self.video_params.uri
+
+        answer = QCustomMessageBox.question(
+            self.parent(),
+            translate("Dialog - Delete file", "Delete file", "Header"),
+            translate("Dialog - Delete file", "Move «{}» to Trash?").format(file.name),
+            defaultButton=QMessageBox.No,
+        )
+
+        if answer != QMessageBox.Yes:
+            return
+
+        next_file = file_after_delete(file)
+
+        is_trashed, _ = QFile.moveToTrash(str(file))
+
+        if not is_trashed:
+            self._ctx.commands.warning(
+                translate("Warning", "Could not move «{}» to Trash").format(file.name)
+            )
+            return
+
+        if next_file is None:
+            self.close()
+            return
+
+        self.switch_video(next_file)
+
+    @only_initialized
+    @only_local_file
+    def mark_file_for_review(self):
+        file = self.video_params.uri
+
+        if is_marked_for_review(file):
+            self._ctx.commands.warning(
+                translate("Warning", "«{}» is already marked for review").format(
+                    file.name
+                )
+            )
+            return
+
+        self._rename_with_prefix(
+            header=translate("Dialog - Review file", "Mark for review", "Header"),
+            question=translate("Dialog - Review file", "Rename «{}» to «{}»?").format(
+                file.name, review_path(file).name
+            ),
+            rename_func=mark_for_review,
+        )
+
+    @only_initialized
+    @only_local_file
+    def mark_file_ok(self):
+        file = self.video_params.uri
+
+        if is_marked_ok(file):
+            self._ctx.commands.warning(
+                translate("Warning", "«{}» is already marked as OK").format(file.name)
+            )
+            return
+
+        self._rename_with_prefix(
+            header=translate("Dialog - OK file", "Mark as OK", "Header"),
+            question=translate("Dialog - OK file", "Rename «{}» to «{}»?").format(
+                file.name, ok_path(file).name
+            ),
+            rename_func=mark_ok,
+        )
+
+    def _rename_with_prefix(self, header, question, rename_func):
+        file = self.video_params.uri
+
+        answer = QCustomMessageBox.question(
+            self.parent(), header, question, defaultButton=QMessageBox.No
+        )
+
+        if answer != QMessageBox.Yes:
+            return
+
+        try:
+            new_file = rename_func(file)
+        except OSError:
+            self._log.exception(f"Failed to rename {file}")
+            self._ctx.commands.warning(
+                translate("Warning", "Could not rename «{}»").format(file.name)
+            )
+            return
+
+        # Playback continues from the already opened media, only the path changes
+        self.video_params.uri = new_file
+        self._default_title = self.video_params.uri_name
+
+        if self.video_params.title is None:
+            self.title = self._default_title
 
     def rename(self):
         new_data = QVideoRenameDialog.get_edits(

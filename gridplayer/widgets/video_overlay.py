@@ -14,8 +14,12 @@ from gridplayer.settings import Settings
 from gridplayer.utils.qt import qt_connect
 from gridplayer.utils.time_txt import get_time_txt
 from gridplayer.widgets.video_overlay_buttons import (
+    OverlayDeleteButton,
     OverlayExitButton,
+    OverlayNextButton,
+    OverlayOkButton,
     OverlayPlayPauseButton,
+    OverlayReviewButton,
     OverlayVolumeButton,
 )
 from gridplayer.widgets.video_overlay_elements import (
@@ -50,6 +54,10 @@ class OverlayBlock(QWidget):
     set_volume = pyqtSignal(float)
 
     exit_clicked = pyqtSignal()
+    next_clicked = pyqtSignal()
+    ok_clicked = pyqtSignal()
+    review_clicked = pyqtSignal()
+    delete_clicked = pyqtSignal()
     play_pause_clicked = pyqtSignal()
     mute_unmute_clicked = pyqtSignal()
 
@@ -74,6 +82,11 @@ class OverlayBlock(QWidget):
         self.label_info.hide()
         self.floating_progress.hide()
 
+        self.next_button.hide()
+        self.ok_button.hide()
+        self.review_button.hide()
+        self.delete_button.hide()
+
         self.label_progress.hide()
         self.progress_bar.hide()
         self.progress_bar_placeholder.show()
@@ -83,6 +96,10 @@ class OverlayBlock(QWidget):
             (self.progress_bar.mouse_over, self.floating_progress.on_mouse_over),
             (self.progress_bar.mouse_left, self.floating_progress.on_mouse_left),
             (self.exit_button.clicked, self.exit),
+            (self.next_button.clicked, self.next),
+            (self.ok_button.clicked, self.ok),
+            (self.review_button.clicked, self.review),
+            (self.delete_button.clicked, self.delete),
             (self.play_pause_button.clicked, self.play_pause),
             (self.progress_bar.position_changed, self.emit_position),
             (self.volume_button.clicked, self.mute_unmute),
@@ -116,10 +133,18 @@ class OverlayBlock(QWidget):
         layout_control.addLayout(self.bottom_bar)
 
         self.label_text = OverlayLabel(parent=self)
+        self.next_button = OverlayNextButton(parent=self)
+        self.ok_button = OverlayOkButton(parent=self)
+        self.review_button = OverlayReviewButton(parent=self)
+        self.delete_button = OverlayDeleteButton(parent=self)
         self.exit_button = OverlayExitButton(parent=self)
 
         self.title_bar = QHBoxLayout()
         self.title_bar.addWidget(self.label_text, 1)
+        self.title_bar.addWidget(self.next_button)
+        self.title_bar.addWidget(self.ok_button)
+        self.title_bar.addWidget(self.review_button)
+        self.title_bar.addWidget(self.delete_button)
         self.title_bar.addWidget(self.exit_button)
 
         self.label_info = OverlayShortLabel(parent=self)
@@ -238,6 +263,22 @@ class OverlayBlock(QWidget):
         self.exit_clicked.emit()
 
     @pyqtSlot()
+    def next(self):
+        self.next_clicked.emit()
+
+    @pyqtSlot()
+    def ok(self):
+        self.ok_clicked.emit()
+
+    @pyqtSlot()
+    def review(self):
+        self.review_clicked.emit()
+
+    @pyqtSlot()
+    def delete(self):
+        self.delete_clicked.emit()
+
+    @pyqtSlot()
     def play_pause(self):
         self.play_pause_clicked.emit()
 
@@ -260,6 +301,13 @@ class OverlayBlock(QWidget):
     @pyqtSlot(bool)
     def set_volume_button_visible(self, is_visible):
         self.volume_button.setVisible(is_visible)
+
+    @pyqtSlot(bool)
+    def set_file_buttons_visible(self, is_visible):
+        self.next_button.setVisible(is_visible)
+        self.ok_button.setVisible(is_visible)
+        self.review_button.setVisible(is_visible)
+        self.delete_button.setVisible(is_visible)
 
     def _set_opacity(self, opacity):
         effect = QGraphicsOpacityEffect(self)

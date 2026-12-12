@@ -295,6 +295,8 @@ SECTIONS = MappingProxyType(
                         "Repeat Single File [ALL]",
                         "Repeat Directory [ALL]",
                         "Repeat Directory (Shuffle) [ALL]",
+                        "---",
+                        "Reshuffle Videos [ALL]",
                     ),
                     (
                         "Speed",

@@ -14,6 +14,7 @@ from gridplayer.params.static import (
 from gridplayer.player.managers.base import ManagerBase
 from gridplayer.settings import Settings
 from gridplayer.utils.qt import qt_connect, translate
+from gridplayer.utils.shuffle_history import ShuffleHistory
 from gridplayer.widgets.video_block import VideoBlock
 
 
@@ -103,6 +104,7 @@ class VideoBlocksManager(ManagerBase):
 
     all_previous_video = pyqtSignal()
     all_next_video = pyqtSignal()
+    all_reshuffle_video = pyqtSignal()
 
     all_seek_shift_percent = pyqtSignal(int)
     all_seek_shift_ms = pyqtSignal(int)
@@ -149,6 +151,7 @@ class VideoBlocksManager(ManagerBase):
         self._ctx.is_disable_wheel_seek = Settings().get("playlist/disable_wheel_seek")
 
         self._ctx.video_blocks = VideoBlocks()
+        self._ctx.shuffle_history = ShuffleHistory()
 
         self._live_video_blocks = 0
         self._videos_to_reload = []
@@ -185,6 +188,11 @@ class VideoBlocksManager(ManagerBase):
         }
 
     def cmd_all(self, command, *args):
+        if command == "reshuffle_video":  # RESHUFFLE-DEBUG
+            self._log.warning(
+                f"RESHUFFLE-DEBUG cmd_all fired,"
+                f" blocks={len(self._ctx.video_blocks)}"
+            )
         getattr(self, f"all_{command}").emit(*args)
 
     def cmd_all_play_pause(self):
@@ -325,6 +333,7 @@ class VideoBlocksManager(ManagerBase):
         self._log.debug("Clearing video blocks array")
 
         self._ctx.video_blocks.clear()
+        self._ctx.shuffle_history.reset()
 
         self.video_count_changed.emit(len(self._ctx.video_blocks))
 
@@ -382,6 +391,7 @@ class VideoBlocksManager(ManagerBase):
             (self.all_set_muted, vb.set_muted),
             (self.all_previous_video, vb.previous_video),
             (self.all_next_video, vb.next_video),
+            (self.all_reshuffle_video, vb.reshuffle_video),
             (self.hide_overlay, vb.hide_overlay),
             (self.close_all_signal, vb.close_silently),
         )
