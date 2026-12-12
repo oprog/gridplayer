@@ -124,10 +124,14 @@ Notes:
 
 ## Component 3 — "Re-roll all" action + shortcut
 
-- New `VideoBlock.reshuffle_video()`: guarded to act only when `repeat_mode` is
-  `VideoRepeat.DIR` or `VideoRepeat.DIR_SHUFFLE`, then performs the same
-  pick-and-switch as `shuffle_video()`. (Factor the shared pick logic so
-  `shuffle_video` and `reshuffle_video` don't duplicate it.)
+- New `VideoBlock.reshuffle_video()`: sets the cell's `repeat_mode` to
+  `VideoRepeat.DIR_SHUFFLE`, then performs the same pick-and-switch as
+  `shuffle_video()`. (Factor the shared pick logic so `shuffle_video` and
+  `reshuffle_video` don't duplicate it.) The mode switch makes the shortcut
+  work in one keypress on freshly opened videos (which default to Repeat
+  Single File) instead of silently no-op'ing; the trade-off is that a cell
+  deliberately left on another repeat mode is switched to shuffle too.
+  Non-local (stream) cells are still skipped via `@only_local_file`.
 - New manager signal `all_reshuffle_video = pyqtSignal()`, connected to every
   block's `reshuffle_video` in `_add_video_block` (fires in block order →
   distinct picks via the shared history).
